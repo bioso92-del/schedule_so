@@ -1,0 +1,89 @@
+name: Build Android APK & iOS Unsigned IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Ensure Android project scaffold
+        run: flutter create --org com.hagio --project-name schedule_so --platforms=android .
+
+      - name: Install dependencies & generate icons
+        run: |
+          flutter pub get
+          if [ -f "assets/icon/app_icon.png" ]; then
+            dart run flutter_launcher_icons
+          fi
+
+      - name: Build Android Release APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: schedule_so-android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Ensure iOS project scaffold
+        run: flutter create --org com.hagio --project-name schedule_so --platforms=ios .
+
+      - name: Auto-inject iOS Info.plist display name & permission strings
+        run: |
+          PLIST="ios/Runner/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 'my schedule'" "$PLIST" || \
+            /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string 'my schedule'" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleName 'schedule_so'" "$PLIST" || \
+            /usr/libexec/PlistBuddy -c "Add :CFBundleName string 'schedule_so'" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :NSUserNotificationsUsageDescription '설정한 하루 일정 시간에 알림을 보내기 위해 알림 권한이 필요합니다.'" "$PLIST" || \
+            /usr/libexec/PlistBuddy -c "Add :NSUserNotificationsUsageDescription string '설정한 하루 일정 시간에 알림을 보내기 위해 알림 권한이 필요합니다.'" "$PLIST"
+
+      - name: Install dependencies & generate icons
+        run: |
+          flutter pub get
+          if [ -f "assets/icon/app_icon.png" ]; then
+            dart run flutter_launcher_icons
+          fi
+
+      - name: Build iOS Unsigned App & Package IPA
+        run: |
+          flutter build ios --release --no-codesign
+          mkdir -p Payload
+          cp -r build/ios/iphoneos/Runner.app Payload/
+          zip -r -9 schedule_so-unsigned.ipa Payload
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: schedule_so-ios-unsigned-ipa
+          path: schedule_so-unsigned.ipa
