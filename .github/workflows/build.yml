@@ -1,16 +1,3 @@
-PathNotFoundException: Cannot open file, path = 'ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-20x20@1x.png' (OS Error: No such file or directory, errno = 2)
-overwriteDefaultIcons (package:flutter_launcher_icons/ios.dart:272:3)
-```[cite: 12]
-
-### 왜 발생했나요?
-`build-android` 작업은 **Ubuntu(리눅스)** 환경에서 실행되고, 앞 단계에서 `--platforms=android`로만 골격을 만들었기 때문에 `ios/Runner/Assets.xcassets/...` 폴더가 없습니다[cite: 12]. 그런데 `pubspec.yaml`에 `ios: true`로 되어 있어서 `flutter_launcher_icons`가 iOS 아이콘 파일을 덮어쓰려다 경로를 못 찾고 멈춘 것입니다[cite: 12].
-
----
-
-### 해결 방법: `.github/workflows/build.yml` 수정
-`build-android` 단계에서 아이콘 생성 전에 `ios: true`를 `ios: false`로 바꿔 안드로이드 아이콘만 생성하도록 하고, `setup-java@v5`로 함께 업데이트해 주세요[cite: 11, 12].
-
-```yaml
 name: Build Android APK & iOS Unsigned IPA
 
 on:
@@ -26,7 +13,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -40,11 +27,10 @@ jobs:
       - name: Ensure Android project scaffold
         run: flutter create --org com.hagio --project-name schedule_so --platforms=android .
 
-      - name: Install dependencies & generate Android icons
+      - name: Install dependencies & generate icons
         run: |
           flutter pub get
           if [ -f "assets/icon/app_icon.png" ]; then
-            sed -i 's/ios: true/ios: false/' pubspec.yaml
             dart run flutter_launcher_icons
           fi
 
@@ -82,7 +68,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Set :NSUserNotificationsUsageDescription '설정한 하루 일정 시간에 알림을 보내기 위해 알림 권한이 필요합니다.'" "$PLIST" || \
             /usr/libexec/PlistBuddy -c "Add :NSUserNotificationsUsageDescription string '설정한 하루 일정 시간에 알림을 보내기 위해 알림 권한이 필요합니다.'" "$PLIST"
 
-      - name: Install dependencies & generate iOS icons
+      - name: Install dependencies & generate icons
         run: |
           flutter pub get
           if [ -f "assets/icon/app_icon.png" ]; then
